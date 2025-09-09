@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Morse Time/ID Beacon — UTC + Toggles + TZ Checkbox</title>
+<style>
+  :root { --bg:#0b1020; --card:#121a33; --ink:#e7ecff; --muted:#9fb0ff; --accent:#6ea8ff; --ok:#5bd27a; --warn:#ffcf5c; --err:#ff7a7a; }
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(180deg,#0a0f1e 0%,#0b1020 60%,#0b132a 100%);color:var(--ink);font:14px/1.35 system-ui,Segoe UI,Roboto,Helvetica,Arial}
+  header{padding:20px 16px 8px;text-align:center}
+  h1{font-size:20px;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:12px}
+  main{max-width:1000px;margin:0 auto;display:grid;gap:12px;padding:12px}
+  .row{display:grid;grid-template-columns:1.2fr 1fr;gap:12px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .card{background:var(--card);border:1px solid #1a2650;border-radius:16px;padding:14px;box-shadow:0 6px 22px rgba(0,0,0,.25)}
+  .card h2{margin:0 0 10px;font-size:16px}
+  label{display:block;margin:8px 0 4px;color:var(--muted)}
+  input[type="text"], input[type="number"], select, textarea {
+    width:100%;padding:10px 12px;border-radius:12px;border:1px solid #26356f;background:#0e1630;color:var(--ink);
+    font:inherit;outline:none
+  }
+  textarea{min-height:120px;resize:vertical}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  button{
+    border:1px solid #2a4184;background:#152556;color:var(--ink);padding:10px 14px;border-radius:12px;cursor:pointer;
+    transition:transform .04s ease, background .2s
+  }
+  button:hover{background:#1a2e63}
+  button:active{transform:translateY(1px)}
+  .primary{background:linear-gradient(180deg,#1a54b8,#1d40a0);border-color:#315ad6}
+  .primary:hover{background:linear-gradient(180deg,#1e60d4,#1e49b2)}
+  .success{background:linear-gradient(180deg,#1f7a46,#19633a);border-color:#2d9d5c}
+  .badge{display:inline-block;padding:3px 8px;border-radius:999px;background:#15224a;border:1px solid #2e4aa3;color:var(--muted);font-size:12px;margin-left:6px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
+  .preview{white-space:pre-wrap;background:#0d142b;border-radius:12px;padding:10px;border:1px dashed #27418c;min-height:46px}
+  .log{white-space:pre-wrap;min-height:80px;max-height:180px;overflow:auto;background:#0d142b;border:1px solid #223a7c;border-radius:12px;padding:10px}
+  .hr{height:1px;background:linear-gradient(90deg,transparent,#243a80,transparent);margin:10px 0}
+  /* Live highlight */
+  .tx{white-space:wrap;min-height:42px;border:1px dashed #3653aa;background:#0d142b;border-radius:12px;padding:8px 10px}
+  .tx .tok{display:inline-block;padding:2px 4px;border-radius:8px;margin:0 1px;transition:background .05s, transform .05s}
+  .tx .tok.prosign{border-bottom:1px dotted #89a}
+  .tx .space{opacity:.5;padding:2px 6px}
+  .tx .tok.active{background:#2a3e88;transform:scale(1.06)}
+  /* Checkbox rows */
+  .chkrow{display:flex;flex-wrap:wrap;gap:10px}
+  .chk{display:flex;align-items:center;gap:6px;background:#0e1630;border:1px solid #26356f;padding:6px 10px;border-radius:10px}
+  .muted-note{color:#b9c6ff8c;font-size:12px}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Morse CW Time/ID Beacon</h1>
+  <div class="sub">UTC/Local time, per-component toggles, timezone checkbox, and synced live highlight.</div>
+</header>
+
+<main>
+  <div class="row">
+    <section class="card">
+      <h2>Beacon Settings <span id="stateBadge" class="badge">stopped</span></h2>
+
+      <div class="grid">
+        <div>
+          <label>Audio frequency (Hz)</label>
+          <input id="toneHz" type="number" min="200" max="1400" step="10" value="700">
+        </div>
+        <div>
+          <label>Speed (WPM)</label>
+          <input id="wpm" type="number" min="5" max="40" step="1" value="18">
+        </div>
+        <div>
+          <label>Farnsworth (gap mult.)</label>
+          <input id="farn" type="number" min="1" max="5" step="0.1" value="1.0">
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:8px">
+        <div>
+          <label>Volume</label>
+          <input id="volume" type="number" min="0" max="1" step="0.05" value="0.35">
+        </div>
+        <div>
+          <label>Announce every (minutes)</label>
+          <input id="periodMin" type="number" min="1" max="120" step="1" value="5">
+        </div>
+        <div>
+          <label>Align to top of minute?</label>
+          <select id="align">
+            <option value="yes" selected>Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Time source / formatting -->
+      <div class="grid" style="margin-top:8px">
+        <div>
+          <label>Time source</label>
+          <select id="timeSrc">
+            <option value="local" selected>Local</option>
+            <option value="utc">UTC (Zulu)</option>
+          </select>
+        </div>
+        <div id="localOpts">
+          <label>Local time format</label>
+          <select id="timeFmt">
+            <option value="24" selected>24-hour</option>
+            <option value="12">12-hour</option>
+          </select>
+        </div>
+        <div id="utcOpts" class="hide">
+          <label>UTC (Zulu) format</label>
+          <select id="utcStyle">
+            <option value="ham" selected>HHMMZ (ham)</option>
+            <option value="colonZ">HH:MMZ</option>
+            <option value="colonUTC">HH:MM UTC</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-top:8px">
+        <div>
+          <label class="chk"><input id="tzChk" type="checkbox"> Include timezone suffix</label>
+          <div class="muted-note">Local: adds TZ abbrev. UTC: adds “Z”/“UTC” depending on format.</div>
+        </div>
+        <div>
+          <label>Word gap (dit units)</label>
+          <input id="wordGap" type="number" min="7" max="12" step="1" value="7">
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" class="primary">Start</button>
+        <button id="stopBtn">Stop</button>
+        <button id="sendNowBtn" class="success">Send Now</button>
+        <span class="badge">Browser time source</span>
+      </div>
+      <div class="sub" style="margin-top:6px">Click <b>Start</b> to unlock audio. Use checkboxes to choose exactly what’s sent.</div>
+    </section>
+
+    <section class="card">
+      <h2>Message Content</h2>
+      <label>Callsign</label>
+      <input id="callsign" type="text" value="N0CALL" class="mono" />
+
+      <label style="margin-top:8px">Extra words/phrases to rotate (comma-separated)</label>
+      <input id="extraWords" type="text" class="mono" value="" />
+      <div class="sub">Examples you can paste later: CQ, DE, TEST, 5NN, K</div>
+
+      <label style="margin-top:8px">Custom preamble (optional)</label>
+      <input id="preamble" type="text" class="mono" value="" />
+
+      <div class="hr"></div>
+      <h3 style="margin:0 0 6px;font-size:14px">Components</h3>
+      <div class="chkrow">
+        <label class="chk"><input id="incDay" type="checkbox"> Day of week</label>
+        <label class="chk"><input id="incHour" type="checkbox" checked> Hour</label>
+        <label class="chk"><input id="incMin" type="checkbox" checked> Minute</label>
+        <label class="chk"><input id="incSec" type="checkbox"> Seconds</label>
+        <label class="chk"><input id="incPreamble" type="checkbox"> Preamble</label>
+        <label class="chk"><input id="incExtra" type="checkbox"> Rotating “extra”</label>
+        <label class="chk"><input id="incDE" type="checkbox"> DE</label>
+        <label class="chk"><input id="incCS" type="checkbox"> Callsign</label>
+        <label class="chk"><input id="incK" type="checkbox"> K</label>
+      </div>
+
+      <label style="margin-top:8px">Preview of next announcement</label>
+      <div id="preview" class="preview mono"></div>
+      <div class="controls">
+        <button id="refreshPrev">Refresh Preview</button>
+        <span class="muted-note">To announce only the minute every 5 minutes: uncheck Hour, leave Minute checked.</span>
+      </div>
+    </section>
+  </div>
+
+  <div class="row2">
+    <section class="card">
+      <h2>Manual Send</h2>
+      <label>Enter text to key now (A–Z 0–9 . , ? / = + - : ; ( ) &amp; @ &lt;AR&gt; &lt;AS&gt; &lt;BK&gt; &lt;BT&gt; &lt;KN&gt; &lt;SK&gt;)</label>
+      <textarea id="manual" class="mono">CQ CQ CQ DE N0CALL K</textarea>
+      <div class="controls">
+        <button id="sendManual">Key Manual Text</button>
+        <span class="sub">We normalize to UPPERCASE and valid prosigns.</span>
+      </div>
+      <div class="hr"></div>
+      <label>Morse encoding of manual text</label>
+      <div id="manualEnc" class="preview mono"></div>
+    </section>
+
+    <section class="card">
+      <h2>Status & Log</h2>
+      <div class="tx mono" id="liveTx" title="Live TX: active character is highlighted"></div>
+      <div class="sub" style="margin:6px 0 10px">Prosigns like &lt;AR&gt; show as a single token.</div>
+      <div class="hr"></div>
+      <div class="controls" style="gap:16px;margin-bottom:6px">
+        <div>Next auto-send: <span id="nextAt" class="badge">—</span></div>
+        <div>Queue: <span id="qLen" class="badge">0</span></div>
+        <div>State: <span id="stateInline" class="badge">idle</span></div>
+      </div>
+      <div id="log" class="log mono"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  // --- Morse tables ---
+  const MORSE = {
+    "A":".-","B":"-...","C":"-.-.","D":"-..","E":".","F":"..-.","G":"--.","H":"....","I":"..","J":".---","K":"-.-","L":".-..",
+    "M":"--","N":"-.","O":"---","P":".--.","Q":"--.-","R":".-.","S":"...","T":"-","U":"..-","V":"...-","W":".--","X":"-..-",
+    "Y":"-.--","Z":"--..",
+    "0":"-----","1":".----","2":"..---","3":"...--","4":"....-","5":".....","6":"-....","7":"--...","8":"---..","9":"----.",
+    ".":".-.-.-",",":"--..--","?":"..--..","/":"-..-.","=":"-...-","+":".-.-.","-":"-....-",":":"---...",";":"-.-.-.",
+    "(": "-.--.", ")": "-.--.-", "&":".-...", "@":".--.-."
+  };
+  const PROSIGNS = { "<AR>": ".-.-.", "<AS>": ".-...", "<BK>": "-...-.-", "<BT>": "-...-", "<KN>": "-.--.", "<SK>": "...-.-" };
+
+  // --- DOM helpers ---
+  const $ = s => document.querySelector(s);
+  const logEl = $('#log');
+  const stateBadge = $('#stateBadge');
+  const stateInline = $('#stateInline');
+  const nextAtEl = $('#nextAt');
+  const qLenEl = $('#qLen');
+  const previewEl = $('#preview');
+  const manualEncEl = $('#manualEnc');
+  const liveTx = $('#liveTx');
+
+  function log(msg) {
+    const ts = new Date().toLocaleTimeString();
+    logEl.textContent = `[${ts}] ${msg}\n` + logEl.textContent;
+  }
+  function setState(s){ stateBadge.textContent = s; stateInline.textContent = s; }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  // --- Audio engine ---
+  let ctx = null, masterGain = null;
+  let sending = false;
+  const queue = [];
+  function initAudio() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = ctx.createGain();
+    masterGain.gain.value = clamp(parseFloat($('#volume').value), 0, 1);
+    masterGain.connect(ctx.destination);
+  }
+  function ditMs() { const wpm = clamp(parseInt($('#wpm').value, 10) || 18, 5, 40); return (1200 / wpm); }
+  function scheduleTone(startWhen, lengthMs, hz) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = hz;
+    osc.connect(g); g.connect(masterGain);
+    const t0 = startWhen, env = { attack: 0.004, decay: 0.004 }, v = 1.0;
+    g.gain.setValueAtTime(0.0, t0);
+    g.gain.linearRampToValueAtTime(v, t0 + env.attack);
+    g.gain.setValueAtTime(v, t0 + (lengthMs/1000) - env.decay);
+    g.gain.linearRampToValueAtTime(0.0, t0 + (lengthMs/1000));
+    osc.start(t0); osc.stop(t0 + (lengthMs/1000) + 0.01);
+  }
+
+  // --- Normalization / preview helpers ---
+  function normalizeInput(s) {
+    const replaced = s
+      .toUpperCase()
+      .replace(/\s+/g,' ')
+      .replace(/\<SK\>|\sSK\s?\/?\s?SK/gi, '<SK>')
+      .replace(/\<AR\>/gi, '<AR>')
+      .replace(/\<AS\>/gi, '<AS>')
+      .replace(/\<BK\>/gi, '<BK>')
+      .replace(/\<BT\>/gi, '<BT>')
+      .replace(/\<KN\>/gi, '<KN>');
+    const parts = [];
+    let i=0;
+    while (i < replaced.length) {
+      if (replaced[i] === '<') {
+        const j = replaced.indexOf('>', i);
+        if (j>i) { parts.push(replaced.slice(i, j+1)); i = j+1; continue; }
+      }
+      const ch = replaced[i];
+      if (/[A-Z0-9]/.test(ch) || ".,?/=+-:;()&@ ".includes(ch)) parts.push(ch);
+      else if (ch === '\n') parts.push(' ');
+      i++;
+    }
+    return parts.join('').replace(/\s+/g,' ').trim();
+  }
+  function renderMorseAscii(text) {
+    const norm = normalizeInput(text);
+    if (!norm) return '';
+    const words = norm.split(/\s+/);
+    const out = [];
+    words.forEach((w, wi) => {
+      if (w in PROSIGNS) out.push(`(${w}:${PROSIGNS[w]})`);
+      else out.push(w.split('').map(c => MORSE[c] || '⟂').join(' '));
+      if (wi < words.length-1) out.push('   /   ');
+    });
+    return out.join(' ');
+  }
+
+  // --- Detailed encoder (for audio + highlight) ---
+  function encodeMorseDetailed(text) {
+    const farn = clamp(parseFloat($('#farn').value) || 1.0, 1.0, 5.0);
+    const wdGapUnits = clamp(parseInt($('#wordGap').value,10)||7, 5, 12);
+    const u = ditMs(), dah = 3*u, intra = u, interChar = 3*u * farn, interWord = wdGapUnits*u * farn;
+    const norm = normalizeInput(text);
+    if (!norm) return { tokens:[], charTokens:[], charSegments:[], totalMs:0 };
+
+    const words = norm.split(/\s+/);
+    const tokens = [], charTokens = [], charSegments = [];
+    let t = 0;
+
+    const pushChar = (label, pattern) => {
+      const idx = charTokens.length;
+      charTokens.push(label);
+      const start = t;
+      for (let i=0;i<pattern.length;i++){
+        const len = (pattern[i] === '.') ? u : dah;
+        tokens.push({type:'tone', ms:len}); t += len;
+        if (i < pattern.length-1) { tokens.push({type:'gap', ms:intra}); t += intra; }
+      }
+      const end = t;
+      charSegments.push({ idx, startMs:start, endMs:end });
+    };
+
+    words.forEach((word, wi) => {
+      if (wi > 0) { tokens.push({type:'gap', ms:interWord}); t += interWord; charTokens.push(' '); }
+      if (word in PROSIGNS) pushChar(word, PROSIGNS[word]);
+      else {
+        for (let ci=0; ci<word.length; ci++){
+          const ch = word[ci], pat = MORSE[ch] || "";
+          pushChar(ch, pat);
+          if (ci < word.length-1) { tokens.push({type:'gap', ms:interChar}); t += interChar; }
+        }
+      }
+    });
+
+    return { tokens, charTokens, charSegments, totalMs: t };
+  }
+
+  // --- Live highlight (rAF synced to AudioContext) ---
+  let rafId = null, lastActive = -1;
+  function cancelHighlightLoop(){ if (rafId) { cancelAnimationFrame(rafId); rafId = null; } }
+  function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function renderLiveMsg(charTokens){
+    liveTx.innerHTML = charTokens.map((tok,i)=>{
+      if (tok === ' ') return `<span class="space" data-idx="${i}">␣</span>`;
+      const prosign = (tok.startsWith('<') && tok.endsWith('>')) ? 'prosign' : '';
+      return `<span class="tok ${prosign}" data-idx="${i}">${esc(tok)}</span>`;
+    }).join('');
+  }
+  function setActive(idx){
+    if (idx === lastActive) return;
+    if (lastActive >= 0) {
+      const prev = liveTx.querySelector(`[data-idx="${lastActive}"]`);
+      if (prev) prev.classList.remove('active');
+    }
+    lastActive = idx;
+    if (idx >= 0) {
+      const el = liveTx.querySelector(`[data-idx="${idx}"]`);
+      if (el) el.classList.add('active');
+    }
+  }
+  function startHighlightLoop(audioStartSec, segments){
+    cancelHighlightLoop(); lastActive = -1;
+    const endMs = segments.length ? segments[segments.length-1].endMs : 0, slack = 120;
+    const run = () => {
+      if (!ctx) return;
+      const nowMs = (ctx.currentTime - audioStartSec) * 1000;
+      let active = -1;
+      if (nowMs >= -5 && nowMs <= endMs + slack) {
+        for (let i=0;i<segments.length;i++){
+          const s = segments[i];
+          if (nowMs >= s.startMs && nowMs < s.endMs) { active = s.idx; break; }
+        }
+      }
+      setActive(active);
+      if (nowMs <= endMs + slack) rafId = requestAnimationFrame(run);
+      else { setActive(-1); cancelHighlightLoop(); }
+    };
+    rafId = requestAnimationFrame(run);
+  }
+
+  // --- Playback with highlighting ---
+  async function playMorse(text) {
+    if (!text) return;
+    if (!ctx) initAudio();
+    if (ctx.state === "suspended") await ctx.resume();
+
+    const hz = clamp(parseInt($('#toneHz').value,10)||700, 200, 1400);
+    const det = encodeMorseDetailed(text);
+    renderLiveMsg(det.charTokens);
+
+    const audioStart = ctx.currentTime + 0.05;
+    let t = audioStart;
+    det.tokens.forEach(tok => { if (tok.type === 'tone') scheduleTone(t, tok.ms, hz); t += tok.ms/1000; });
+    startHighlightLoop(audioStart, det.charSegments);
+
+    await new Promise(res => setTimeout(res, det.totalMs + 80));
+    setActive(-1); cancelHighlightLoop();
+  }
+
+  // --- Time helpers ---
+  function dayName(d) { return ["SUN","MON","TUE","WED","THU","FRI","SAT"][d.getDay()]; }
+  function tzAbbrev(d) {
+    try {
+      const fmt = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' });
+      const parts = fmt.formatToParts(d);
+      const tz = parts.find(p => p.type === 'timeZoneName');
+      return tz ? tz.value.replace(/\s/g,'') : '';
+    } catch { return ''; }
+  }
+  function two(n){ return String(n).padStart(2,'0'); }
+
+  function buildTimeString(now) {
+    const src = $('#timeSrc').value; // local | utc
+    const tzOn = $('#tzChk').checked;
+    const incH = $('#incHour').checked, incM = $('#incMin').checked, incS = $('#incSec').checked;
+
+    if (!incH && !incM && !incS) return '';
+
+    if (src === 'utc') {
+      const h = two(now.getUTCHours()), m = two(now.getUTCMinutes()), s = two(now.getUTCSeconds());
+      const style = $('#utcStyle').value; // ham | colonZ | colonUTC
+      if (style === 'ham') {
+        let core = '';
+        if (incH) core += h;
+        if (incM) core += m;
+        if (incS) core += s;
+        if (!core) return '';
+        return core + (tzOn ? 'Z' : '');
+      } else {
+        const parts = [];
+        if (incH) parts.push(h);
+        if (incM) parts.push(m);
+        if (incS) parts.push(s);
+        if (!parts.length) return '';
+        const suff = (style === 'colonZ') ? 'Z' : 'UTC';
+        return parts.join(':') + (tzOn ? (' ' + suff) : '');
+      }
+    } else {
+      // Local time
+      const mode = $('#timeFmt').value; // 12 or 24
+      let h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+      let ap = '';
+      if (mode === '12') {
+        ap = (h >= 12) ? 'P' : 'A';
+        h = h % 12; if (h === 0) h = 12;
+      }
+      const H = mode === '12' ? two(h) : two(now.getHours());
+      const M = two(m), S = two(s);
+
+      const parts = [];
+      if (incH) parts.push(H);
+      if (incM) parts.push(M);
+      if (incS) parts.push(S);
+      if (!parts.length) return '';
+
+      let out = parts.join(':');
+      if (mode === '12' && incH) out += ap; // add A/P only if hour present
+      if (tzOn) {
+        const tz = tzAbbrev(now);
+        if (tz) out += ' ' + tz;
+      }
+      return out;
+    }
+  }
+
+  // --- Assemble beacon message from toggles ---
+  function buildAnnouncement() {
+    const cs = $('#callsign').value.trim().toUpperCase();
+    const extras = $('#extraWords').value.split(',').map(s=>s.trim()).filter(Boolean);
+    const pre = $('#preamble').value.trim();
+    const now = new Date();
+
+    const parts = [];
+    if ($('#incPreamble').checked && pre) parts.push(pre);
+    if ($('#incDay').checked) parts.push(dayName(now));
+
+    const tStr = buildTimeString(now);
+    if (tStr) parts.push(tStr);
+
+    if ($('#incExtra').checked && extras.length) {
+      const pick = extras[Math.floor(Math.random()*extras.length)];
+      parts.push(pick);
+    }
+    if ($('#incDE').checked) parts.push('DE');
+    if ($('#incCS').checked && cs) parts.push(cs);
+    if ($('#incK').checked) parts.push('K');
+
+    const msg = parts.join(' ').replace(/\s+/g,' ').trim();
+    return msg;
+  }
+
+  function updatePreview() {
+    const msg = buildAnnouncement();
+    if (!msg) {
+      previewEl.textContent = '(Nothing selected to send — enable some components.)';
+    } else {
+      previewEl.textContent = `${msg}\n\n${renderMorseAscii(msg)}`;
+    }
+  }
+
+  // --- Scheduler & queue ---
+  let timer = null, nextFireTs = null;
+  function humanTime(ts) { if (!ts) return '—'; return new Date(ts).toLocaleTimeString(); }
+  function planNext() {
+    const now = new Date();
+    const minPeriod = Math.max(1, parseInt($('#periodMin').value,10)||5);
+    const align = $('#align').value === 'yes';
+    if (align) {
+      const m = now.getMinutes();
+      const nextM = (Math.floor(m / minPeriod) + 1) * minPeriod;
+      const d = new Date(now);
+      d.setSeconds(0,0);
+      if (nextM < 60) d.setMinutes(nextM);
+      else { d.setHours(d.getHours()+1); d.setMinutes(0); }
+      nextFireTs = d.getTime();
+    } else {
+      nextFireTs = now.getTime() + minPeriod*60*1000;
+    }
+    nextAtEl.textContent = humanTime(nextFireTs);
+  }
+  function startScheduler() {
+    if (timer) clearInterval(timer);
+    planNext();
+    timer = setInterval(async () => {
+      const now = Date.now();
+      if (nextFireTs && now >= nextFireTs) {
+        const msg = buildAnnouncement();
+        if (msg) enqueue(msg);
+        planNext();
+      }
+      drainQueue();
+    }, 200);
+  }
+  function stopScheduler() {
+    if (timer) clearInterval(timer);
+    timer = null; nextFireTs = null;
+    nextAtEl.textContent = '—';
+  }
+  function enqueue(text) { if (!text) return; queue.push(text); qLenEl.textContent = String(queue.length); }
+  async function drainQueue() {
+    if (sending || queue.length === 0) return;
+    sending = true; setState('sending');
+    try {
+      const msg = queue.shift();
+      qLenEl.textContent = String(queue.length);
+      log(`TX: ${msg}`);
+      await playMorse(msg);
+    } catch (e) {
+      log(`ERROR: ${e}`);
+    } finally {
+      sending = false; setState(timer ? 'running' : 'stopped'); setActive(-1); cancelHighlightLoop();
+    }
+  }
+
+  // --- Wire up UI ---
+  $('#startBtn').addEventListener('click', async () => {
+    initAudio(); try { await ctx.resume(); } catch {}
+    masterGain.gain.value = clamp(parseFloat($('#volume').value),0,1);
+    setState('running'); startScheduler(); log('Beacon started.');
+  });
+  $('#stopBtn').addEventListener('click', () => { stopScheduler(); setState('stopped'); setActive(-1); cancelHighlightLoop(); liveTx.innerHTML = ''; log('Beacon stopped.'); });
+  $('#sendNowBtn').addEventListener('click', () => { const msg = buildAnnouncement(); if (msg) { enqueue(msg); drainQueue(); } else { log('Nothing to send (no components selected).'); } });
+
+  // React to controls
+  const ids = ['toneHz','wpm','farn','wordGap','timeFmt','preamble','callsign','extraWords','periodMin','align','volume',
+               'timeSrc','utcStyle','tzChk','incDay','incHour','incMin','incSec','incPreamble','incExtra','incDE','incCS','incK'];
+  ids.forEach(id => document.getElementById(id).addEventListener('change', () => {
+    if (id==='volume' && masterGain) masterGain.gain.value = clamp(parseFloat($('#volume').value),0,1);
+    if (id==='periodMin' || id==='align') planNext();
+    if (id==='timeSrc') {
+      const utc = $('#timeSrc').value === 'utc';
+      document.getElementById('utcOpts').classList.toggle('hide', !utc);
+      document.getElementById('localOpts').classList.toggle('hide', utc);
+    }
+    updatePreview();
+  }));
+
+  $('#manual').addEventListener('input', () => { const t = $('#manual').value; manualEncEl.textContent = renderMorseAscii(t); });
+  $('#sendManual').addEventListener('click', () => { const t = $('#manual').value; enqueue(normalizeInput(t)); drainQueue(); });
+
+  // Initialize UI
+  updatePreview();
+  manualEncEl.textContent = renderMorseAscii($('#manual').value);
+  document.getElementById('utcOpts').classList.add('hide'); // start with local visible
+
+  // Pause audio when tab hidden (optional)
+  document.addEventListener('visibilitychange', async () => {
+    if (!ctx) return;
+    if (document.hidden && ctx.state === 'running') { try { await ctx.suspend(); } catch {} }
+    else if (!document.hidden && ctx.state === 'suspended' && timer) { try { await ctx.resume(); } catch {} }
+  });
+})();
+</script>
+</body>
+</html>
